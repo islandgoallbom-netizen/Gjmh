@@ -1,0 +1,80 @@
+name: Build BongMod PRX
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract archive
+        run: |
+          if [ ! -d "the_bong_mod" ]; then
+            ZIP_FILE=""
+            for z in the_bong_mod.zip the_bong_mod_github_2.zip the_bong_mod_github.zip *.zip; do
+              if [ -f "$z" ]; then
+                ZIP_FILE="$z"
+                break
+              fi
+            done
+            if [ -n "$ZIP_FILE" ]; then
+              unzip -q "$ZIP_FILE" -d _unpack
+              if [ -d "_unpack/the_bong_mod" ]; then
+                mv _unpack/the_bong_mod .
+              else
+                mv _unpack the_bong_mod
+              fi
+            fi
+          fi
+
+      - name: Detect project root
+        id: locate
+        run: |
+          if [ -d "the_bong_mod" ]; then
+            MOD_DIR="the_bong_mod"
+          elif [ -f "Makefile" ] && [ -d "src" ]; then
+            MOD_DIR="."
+          else
+            FOUND_MAKEFILE=$(find . -maxdepth 3 -name "Makefile" | head -n 1 || true)
+            if [ -n "$FOUND_MAKEFILE" ]; then
+              MOD_DIR=$(dirname "$FOUND_MAKEFILE")
+            else
+              echo "Error: Makefile not found."
+              exit 1
+            fi
+          fi
+          echo "MOD_DIR=$MOD_DIR" >> "$GITHUB_OUTPUT"
+          ls -la "$MOD_DIR"
+
+      - name: Install toolchain deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git make clang llvm
+
+      - name: Check project files
+        run: |
+          MOD_DIR="${{ steps.locate.outputs.MOD_DIR }}"
+          ls -la "$MOD_DIR/src" "$MOD_DIR/include" "$MOD_DIR/data" 2>/dev/null || true
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: the_bong_mod-build-output
+          path: |
+            **/the_bong_mod/*.prx
+            **/the_bong_mod/*.sprx
+            **/the_bong_mod/*.elf
+            the_bong_mod/*.prx
+            the_bong_mod/*.sprx
+            the_bong_mod/*.elf
+            the_bong_mod/build/
+          if-no-files-found: ignore
